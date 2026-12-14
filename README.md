@@ -6,10 +6,10 @@ Projet SAÉ 3.01, BUT Informatique, IUT de Bayonne.
 
 ## Technologies
 
-- PHP 8.1+ orienté objet, sans framework
-- Twig 3 (installé avec Composer) pour les vues
-- Bootstrap 5 et DataTables (CDN)
-- MySQL via PDO et requêtes préparées
+- PHP 8.1+ orienté objet, sans framework  
+- Twig 3 (installé avec Composer) pour les vues  
+- Bootstrap 5 et DataTables (CDN)  
+- MySQL via PDO et requêtes préparées  
 - Doxygen pour la documentation
 
 ## Architecture
@@ -111,22 +111,23 @@ classDiagram
 - Dans un contrôleur, `$this->exigerRole('direction')` réserve une page : un visiteur est envoyé vers la connexion, un autre rôle reçoit une erreur 403. Sans argument, elle accepte tout utilisateur connecté.
 - Chaque formulaire POST contient `<input type="hidden" name="csrf" value="{{ csrf }}">`, et le contrôleur appelle `$this->verifierCsrf()` avant de traiter les données.
 - Dans les vues, `utilisateur` (ou `null` pour un visiteur) donne l'utilisateur connecté : la barre de navigation s'adapte à son rôle.
+&nbsp;
 
 ### Ajouter une fonctionnalité
 
 Pour une entité `xxx` :
 
-1. `classes/xxx.class.php` : la classe métier.
-2. `classes/xxx.dao.php` : la classe `XxxDao` qui fait les requêtes avec `Bd::getInstance()->getConnexion()`.
-3. `classes/controller_xxx.class.php` : la classe `ControllerXxx extends Controller` et ses méthodes (`lister`, `afficher`…).
-4. `templates/xxx_*.html.twig` : les vues.
+1. `classes/xxx.class.php` : la classe métier.  
+2. `classes/xxx.dao.php` : la classe `XxxDao` qui fait les requêtes avec `Bd::getInstance()->getConnexion()`.  
+3. `classes/controller_xxx.class.php` : la classe `ControllerXxx extends Controller` et ses méthodes (`lister`, `afficher`…).  
+4. `templates/xxx_*.html.twig` : les vues.  
 5. `composer dump-autoload` pour que les nouvelles classes soient trouvées.
 
 La page est alors accessible via `index.php?controleur=xxx&methode=lister`.
 
 ## Installation
 
-```bash
+```sh
 composer install
 cp config/config.example.json config/config.json   # puis renseigner les accès BDD
 mysql -u root -p -e "CREATE DATABASE urbainpact CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
@@ -147,6 +148,8 @@ Vérifier la connexion, les rôles et l'inscription, site lancé avec `php -S lo
 
 ## Documentation
 
-```bash
+```sh
 doxygen Doxyfile   # génère docs/html/index.html
 ```
+
+&nbsp;
