@@ -3,7 +3,7 @@
 {% block titre %}Inscription · {{ nomApp }}{% endblock %}
 
 {% block contenu %}
-    {% import _self as f %}
+    {% import 'macros.html.twig' as f %}
     {# même motif que FORMAT_NOM dans ControllerUtilisateur #}
     {% set motifNom = "[A-Za-zÀ-ÖØ-öø-ÿ' \\-]+" %}
     <div class="row justify-content-center">
