@@ -6,10 +6,11 @@ Projet SAÉ 3.01, BUT Informatique, IUT de Bayonne.
 
 ## Technologies
 
-- PHP 8.1+ orienté objet, sans framework  
-- Twig 3 (installé avec Composer) pour les vues  
-- Bootstrap 5 et DataTables (CDN)  
-- MySQL via PDO et requêtes préparées  
+- PHP 8.1+ orienté objet, sans framework
+- Twig 3 (installé avec Composer) pour les vues
+- Bootstrap 5 et DataTables (CDN)
+- Leaflet 1.9 (CDN) et les tuiles OpenStreetMap pour les cartes, sans clé API
+- MySQL via PDO et requêtes préparées
 - Doxygen pour la documentation
 
 ## Architecture
@@ -20,22 +21,42 @@ MVC simplifié avec un point d'entrée unique : `index.php?controleur=xxx&method
 index.php                  point d'entrée unique
 include.php                autoload Composer, config, Twig
 classes/
-  controller.class.php          classe mère des contrôleurs
-  controller_factory.class.php  instancie le contrôleur demandé
-  controller_accueil.class.php  page d'accueil
-  controller_utilisateur.class.php  connexion, déconnexion, inscription, liste (direction)
   validator.class.php           validation serveur d'un formulaire par tableau de règles
-  bd.class.php                  connexion PDO (Singleton)
-  utilisateur.class.php / utilisateur.dao.php   utilisateur et son DAO
-  categorie.class.php / categorie.dao.php       catégorie et son DAO
+  controllers/
+    controller.class.php          classe mère des contrôleurs
+    controller_factory.class.php  instancie le contrôleur demandé
+    controller_accueil.class.php  page d'accueil
+    controller_utilisateur.class.php  connexion, déconnexion, inscription, liste (direction)
+    controller_signalement.class.php  CRUD des signalements selon le rôle
+    controller_photo.class.php    ajout, affichage et suppression des photos d'un signalement
+    controller_vote.class.php     vote +1 / -1 des citoyens
+    controller_equipe.class.php   CRUD des équipes, leurs compétences et leurs agents (direction)
+  modeles/
+    bd.class.php                  connexion PDO (Singleton)
+    utilisateur.class.php / utilisateur.dao.php   utilisateur et son DAO
+    categorie.class.php / categorie.dao.php       catégorie et son DAO
+    signalement.class.php / signalement.dao.php   signalement (avec sa catégorie) et son DAO
+    photo.class.php / photo.dao.php               photo d'un signalement et son DAO
+    vote.class.php / vote.dao.php                 vote d'un citoyen sur un signalement et son DAO
+    equipe.class.php / equipe.dao.php             équipe (avec ses compétences et ses agents) et son DAO
 templates/                 vues Twig, héritant de base_template.html.twig
+  base_template.html.twig, macros.html.twig (champ de formulaire), accueil, erreur
+  utilisateur/             connexion, inscription, lister
+  signalement/             lister, afficher, formulaire
+  equipe/                  lister, formulaire
+uploads/                   photos envoyées (accès direct interdit par uploads/.htaccess, non versionnées)
 config/config.example.json modèle de configuration (accès BDD)
 sql/schema.sql             création des tables et triggers
 sql/donnees_test.sql       jeu de données de test
 tests/test_dao.php         vérification des DAO sur la base de test
 tests/test_connexion.php   vérification de la connexion, des rôles et de l'inscription
 tests/test_validator.php   vérification de la classe Validator
-css/  js/                  styles et scripts
+tests/test_signalement.php vérification du CRUD des signalements et des droits
+tests/test_photo.php       vérification de l'envoi des photos, de leurs contrôles et des droits
+tests/test_vote.php        vérification du vote, du score, du tri par priorité et des droits
+tests/test_equipe.php      vérification du CRUD des équipes, des compétences, des agents et des droits
+tests/http.php             outils communs aux tests HTTP
+css/  js/                  styles et scripts (js/carte.js : cartes Leaflet)
 ```
 
 ### Diagramme de classes (modèle)
@@ -65,11 +86,112 @@ classDiagram
         +findAll() Utilisateur[]
         +findById(int id) Utilisateur
         +findByEmail(string email) Utilisateur
+        +findByRole(string role) Utilisateur[]
         +insert(Utilisateur u)
     }
     class CategorieDao {
         +findAll() Categorie[]
         +findById(int id) Categorie
+    }
+    class Signalement {
+        +STATUTS$
+        -int id
+        -string titre
+        -string description
+        -string latitude
+        -string longitude
+        -Categorie categorie
+        -int utilisateurId
+        -string statut
+        -int nbVotes
+        -bool approuve
+        -string dateCreation
+        -string dateResolution
+        -string auteur
+        +estVisiblePar(array u) bool
+        +estModifiablePar(array u) bool
+    }
+    class Photo {
+        +TYPES$
+        +TAILLE_MAX$
+        +MAX_PAR_SIGNALEMENT$
+        -int id
+        -string chemin
+        -string dateAjout
+        -int signalementId
+        +getFichier() string
+        +getTypeMime() string
+        +nomAleatoire(string typeMime)$ string
+    }
+    class PhotoDao {
+        +findBySignalement(int signalementId) Photo[]
+        +findById(int id) Photo
+        +insert(Photo p)
+        +delete(int id)
+    }
+    class ControllerPhoto {
+        +ajouter()
+        +voir()
+        +supprimer()
+        -chargerSignalement(int id) Signalement
+    }
+    class Vote {
+        +VALEURS$
+        -int id
+        -int valeur
+        -int utilisateurId
+        -int signalementId
+        -string dateVote
+    }
+    class VoteDao {
+        +find(int utilisateurId, int signalementId) Vote
+        +enregistrer(Vote v)
+        +delete(int utilisateurId, int signalementId)
+    }
+    class ControllerVote {
+        +voter()
+    }
+    class Equipe {
+        -int id
+        -string nom
+        -string service
+        -Categorie[] categories
+        -Utilisateur[] agents
+    }
+    class EquipeDao {
+        +findAll() Equipe[]
+        +findById(int id) Equipe
+        +nomPris(string nom, int saufId) bool
+        +equipesDesAgents() array
+        +insert(Equipe e)
+        +update(Equipe e)
+        +delete(int id) bool
+        -ecrireLiens(Equipe e)
+        -transaction(callable f)
+    }
+    class ControllerEquipe {
+        +lister()
+        +creer()
+        +modifier()
+        +supprimer()
+        -traiterFormulaire(Equipe e, array categories, array agents) array
+        -choisir(string champ, array permis) array
+    }
+    class SignalementDao {
+        +findAll(bool tous, int utilisateurId) Signalement[]
+        +findById(int id) Signalement
+        +insert(Signalement s)
+        +update(Signalement s)
+        +delete(int id)
+    }
+    class ControllerSignalement {
+        +lister()
+        +afficher()
+        +creer()
+        +modifier()
+        +supprimer()
+        -traiterFormulaire(Signalement s, bool moderation) array
+        -chargerVisible() Signalement
     }
     class Controller {
         #Environment twig
@@ -95,6 +217,39 @@ classDiagram
         +getMessagesErreurs() array
     }
     Controller <|-- ControllerUtilisateur
+    Controller <|-- ControllerSignalement
+    Controller <|-- ControllerPhoto
+    Controller <|-- ControllerVote
+    Controller <|-- ControllerEquipe
+    ControllerEquipe ..> Validator
+    ControllerEquipe ..> EquipeDao
+    ControllerEquipe ..> CategorieDao
+    ControllerEquipe ..> UtilisateurDao
+    EquipeDao ..> Equipe
+    EquipeDao ..> Bd
+    Equipe "0..*" --> "1..*" Categorie : compétences
+    Equipe "0..1" --> "0..*" Utilisateur : agents
+    ControllerVote ..> Validator
+    ControllerVote ..> VoteDao
+    ControllerVote ..> SignalementDao
+    ControllerSignalement ..> VoteDao
+    VoteDao ..> Vote
+    VoteDao ..> Bd
+    Vote "0..*" --> "1" Signalement : signalement
+    Vote "0..*" --> "1" Utilisateur : citoyen
+    ControllerPhoto ..> Validator
+    ControllerPhoto ..> PhotoDao
+    ControllerPhoto ..> SignalementDao
+    ControllerSignalement ..> PhotoDao
+    PhotoDao ..> Photo
+    PhotoDao ..> Bd
+    Photo "0..*" --> "1" Signalement : signalement
+    ControllerSignalement ..> Validator
+    ControllerSignalement ..> SignalementDao
+    ControllerSignalement ..> CategorieDao
+    SignalementDao ..> Signalement
+    SignalementDao ..> Bd
+    Signalement "0..*" --> "1" Categorie : catégorie
     ControllerUtilisateur ..> Validator
     ControllerUtilisateur ..> UtilisateurDao
     UtilisateurDao ..> Utilisateur
@@ -111,23 +266,87 @@ classDiagram
 - Dans un contrôleur, `$this->exigerRole('direction')` réserve une page : un visiteur est envoyé vers la connexion, un autre rôle reçoit une erreur 403. Sans argument, elle accepte tout utilisateur connecté.
 - Chaque formulaire POST contient `<input type="hidden" name="csrf" value="{{ csrf }}">`, et le contrôleur appelle `$this->verifierCsrf()` avant de traiter les données.
 - Dans les vues, `utilisateur` (ou `null` pour un visiteur) donne l'utilisateur connecté : la barre de navigation s'adapte à son rôle.
-&nbsp;
+
+### Signalements
+
+| Action | URL (`index.php?controleur=signalement&methode=…`) | Qui |
+|---|---|---|
+| Lister (DataTables) | `lister` | tout le monde : les approuvés ; un citoyen voit aussi les siens en attente ; agents et direction voient tout |
+| Voir le détail | `afficher&id=N` | mêmes règles ; un signalement non visible renvoie 404 |
+| Créer | `creer` | citoyen |
+| Modifier | `modifier&id=N` | l'auteur tant que le statut est « non traité », ou la direction (qui peut aussi l'approuver) |
+| Supprimer | `supprimer&id=N` (POST + CSRF) | mêmes droits que la modification |
+
+- Relation 1-N : un signalement a une catégorie, choisie dans une liste déroulante remplie par `CategorieDao` ; le serveur vérifie qu'elle existe.
+- Validation HTML5 (`required`, `minlength`/`maxlength`, `type="number"` avec `min`/`max`/`step`, `placeholder`, `title`, texte d'aide) et serveur avec `Validator` (règles `valeur_min`/`valeur_max` ajoutées pour la latitude et la longitude).
+- Un nouveau signalement est « non traité » et « en attente » jusqu'à son approbation par la direction. Le statut viendra avec sa propre fonctionnalité.
+- Les règles de visibilité et de modification sont dans `Signalement::estVisiblePar()` et `estModifiablePar()`, partagées avec les photos.
+
+### Carte
+
+- La page `lister` affiche au-dessus du tableau une carte centrée sur Bayonne avec un marqueur par signalement de la liste : mêmes données, donc mêmes droits que le tableau. La popup donne le titre (lien vers le détail) et la catégorie.
+- Dans le formulaire de création ou de modification, un clic sur la carte remplit la latitude et la longitude (6 décimales) ; une saisie à la main déplace le marqueur. Les champs gardent leur validation HTML5 et serveur.
+- Anti-XSS : Twig échappe le JSON des points dans l'attribut `data-points`, et `js/carte.js` construit les popups avec `textContent`, jamais en HTML.
+- Leaflet est chargé depuis jsDelivr avec un contrôle d'intégrité (`integrity`), seulement sur les pages qui ont une carte (macros `leaflet_css` et `leaflet_js` de `templates/macros.html.twig`).
+- Tuiles : `tile.openstreetmap.org`, données © contributeurs OpenStreetMap sous licence ODbL. L'attribution reste visible en bas de la carte, comme l'exige la [politique d'usage des tuiles](https://operations.osmfoundation.org/policies/tiles/), qui convient à un trafic faible comme celui de ce projet.
+
+### Photos
+
+| Action | URL (`index.php?controleur=photo&methode=…`) | Qui |
+|---|---|---|
+| Ajouter | `ajouter&id=N` (POST multipart + CSRF, N = signalement), formulaire sur le détail | ceux qui peuvent modifier le signalement |
+| Voir | `voir&id=N` (N = photo) | ceux qui voient le signalement ; sinon 404 |
+| Supprimer | `supprimer&id=N` (POST + CSRF) | ceux qui peuvent modifier le signalement |
+
+- Relation 1-N : un signalement a jusqu'à 5 photos (`Photo::MAX_PAR_SIGNALEMENT`).
+- Contrôles serveur avec `Validator` (règles `taille_max` et `types_mime` ajoutées pour les fichiers) : 5 Mo au maximum, JPEG, PNG ou WebP. Le type est lu dans le contenu du fichier (`finfo`), pas dans son nom ni dans le type annoncé par le navigateur. Côté client : `accept`, `required`, texte d'aide, et un message si le fichier dépasse 5 Mo (`js/script.js`).
+- Le fichier est enregistré avec `move_uploaded_file` sous un nom aléatoire (32 caractères hexadécimaux) et une extension déduite du type réel : rien du nom envoyé n'est gardé, donc pas de `.php` possible. La base ne garde que ce nom.
+- `uploads/` est fermé par `.htaccess` (Apache) : les photos passent par `voir`, qui vérifie les droits et envoie `Content-Type` exact, `X-Content-Type-Options: nosniff` et une CSP qui interdit tout script. Le serveur intégré `php -S` ignore `.htaccess`, mais les noms aléatoires restent introuvables.
+- Supprimer une photo efface la ligne puis le fichier ; supprimer un signalement efface aussi les fichiers de ses photos.
+- Prérequis : l'extension PHP `fileinfo` (active par défaut dans XAMPP) et `upload_max_filesize` d'au moins 5M dans `php.ini` (sinon les photos plus lourdes que la limite PHP sont refusées avec « Fichier trop lourd »).
+
+### Votes
+
+| Action | URL | Qui |
+|---|---|---|
+| Voter | `index.php?controleur=vote&methode=voter&id=N` (POST `valeur` = 1 ou -1, + CSRF), boutons sur le détail | un citoyen, sur un signalement qu'il voit et dont il n'est pas l'auteur |
+
+- Relation N-N entre citoyens et signalements, portée par la table `vote`. Un seul vote par citoyen et par signalement, garanti par la clé `UNIQUE (utilisateur_id, signalement_id)` : `VoteDao::enregistrer()` fait un `INSERT … ON DUPLICATE KEY UPDATE`.
+- Voter « Contre » après « Pour » change le vote ; recliquer sur son vote le retire. Le bouton du vote en cours est plein et porte `aria-pressed="true"`.
+- Le score (`nb_votes`) est recalculé par les triggers `trg_vote_ai`, `trg_vote_ad` et `trg_vote_au` de `sql/schema.sql`, jamais par le PHP.
+- Agents et direction n'ont pas de boutons et reçoivent 403. Un signalement invisible renvoie 404, comme son détail. Une valeur autre que 1 ou -1 est refusée par `Validator` (400).
+- Priorité : la liste est triée par score décroissant, puis du plus récent au plus ancien (SQL et ordre initial de DataTables).
+
+### Équipes
+
+| Action | URL (`index.php?controleur=equipe&methode=…`) | Qui |
+|---|---|---|
+| Lister (DataTables) | `lister`, lien « Équipes » du menu | direction |
+| Créer | `creer` | direction |
+| Modifier | `modifier&id=N` | direction |
+| Supprimer | `supprimer&id=N` (POST + CSRF) | direction, si aucune mission n'est attribuée à l'équipe (sinon 400) |
+
+- Relation N-N : les compétences d'une équipe (table `competence`) sont choisies dans une liste à choix multiple (`select multiple required`, `name="categories[]"`). Au moins une est obligatoire.
+- Relation 1-N : les agents de l'équipe (table `agent`) sont des cases à cocher parmi les utilisateurs de rôle agent. Un agent n'a qu'une équipe : le cocher le retire de son équipe actuelle (affichée à côté de son nom), le décocher le laisse sans équipe.
+- Validation serveur : `Validator` pour le nom (3 à 100 caractères, unique) et le service (2 à 100) ; chaque id envoyé doit être une catégorie existante ou un utilisateur de rôle agent, sinon le formulaire est refusé (protection contre un formulaire trafiqué).
+- `EquipeDao` écrit l'équipe, ses compétences et ses agents dans une transaction (`beginTransaction`, `commit`, `rollBack`) : si une ligne échoue, rien n'est enregistré. La table de liaison est vidée puis réécrite.
+- Supprimer une équipe retire ses agents (qui restent inscrits) et ses compétences, dans une transaction ; une équipe qui a des missions est gardée.
 
 ### Ajouter une fonctionnalité
 
 Pour une entité `xxx` :
 
-1. `classes/xxx.class.php` : la classe métier.  
-2. `classes/xxx.dao.php` : la classe `XxxDao` qui fait les requêtes avec `Bd::getInstance()->getConnexion()`.  
-3. `classes/controller_xxx.class.php` : la classe `ControllerXxx extends Controller` et ses méthodes (`lister`, `afficher`…).  
-4. `templates/xxx_*.html.twig` : les vues.  
+1. `classes/modeles/xxx.class.php` : la classe métier.
+2. `classes/modeles/xxx.dao.php` : la classe `XxxDao` qui fait les requêtes avec `Bd::getInstance()->getConnexion()`.
+3. `classes/controllers/controller_xxx.class.php` : la classe `ControllerXxx extends Controller` et ses méthodes (`lister`, `afficher`…).
+4. `templates/xxx/*.html.twig` : les vues (ex. `templates/xxx/lister.html.twig`, rendue avec `'xxx/lister.html.twig'`).
 5. `composer dump-autoload` pour que les nouvelles classes soient trouvées.
 
 La page est alors accessible via `index.php?controleur=xxx&methode=lister`.
 
 ## Installation
 
-```sh
+```bash
 composer install
 cp config/config.example.json config/config.json   # puis renseigner les accès BDD
 mysql -u root -p -e "CREATE DATABASE urbainpact CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
@@ -144,12 +363,18 @@ Vérifier la classe de validation (sans base) : `php -d zend.assertions=1 tests/
 
 Vérifier la connexion, les rôles et l'inscription, site lancé avec `php -S localhost:8000` : `php -d zend.assertions=1 tests/test_connexion.php` (affiche `OK`). Avec XAMPP, passer l'URL du site en argument, par exemple `php -d zend.assertions=1 tests/test_connexion.php http://localhost/UrbainPact-Solo`.
 
+Vérifier le CRUD des signalements, même condition : `php -d zend.assertions=1 tests/test_signalement.php` (affiche `OK`).
+
+Vérifier les votes, site lancé avec `php -S localhost:8000` : `php -d zend.assertions=1 tests/test_vote.php` (affiche `OK`).
+
+Vérifier les équipes, site lancé avec `php -S localhost:8000` : `php -d zend.assertions=1 tests/test_equipe.php` (affiche `OK`).
+
+Vérifier les photos, site lancé avec `php -d upload_max_filesize=6M -d post_max_size=8M -S localhost:8000` : `php -d zend.assertions=1 tests/test_photo.php` (affiche `OK`).
+
 `config/config.json` contient les accès BDD : il est exclu du dépôt par `.gitignore`.
 
 ## Documentation
 
-```sh
+```bash
 doxygen Doxyfile   # génère docs/html/index.html
 ```
-
-&nbsp;
