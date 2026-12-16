@@ -1,0 +1,103 @@
+{% extends 'base_template.html.twig' %}
+
+{% block titre %}{{ s.titre }} · {{ nomApp }}{% endblock %}
+
+{% block contenu %}
+    <nav aria-label="Fil d'Ariane">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="index.php?controleur=signalement&amp;methode=lister">Signalements</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ s.titre }}</li>
+        </ol>
+    </nav>
+    <div class="card">
+        <div class="card-body">
+            <h1 class="h3 card-title">{{ s.titre }}</h1>
+            <p class="mb-3">
+                <span class="badge text-bg-secondary">{{ s.categorie.libelle }}</span>
+                <span class="badge text-bg-info">{{ constant('Signalement::STATUTS')[s.statut] }}</span>
+                {% if not s.approuve %}<span class="badge text-bg-warning">En attente d'approbation</span>{% endif %}
+            </p>
+            {# nl2br garde les retours à la ligne ; Twig échappe le texte avant (anti-XSS) #}
+            <p class="card-text">{{ s.description|nl2br }}</p>
+            <dl class="row mb-0">
+                <dt class="col-sm-3">Signalé par</dt><dd class="col-sm-9">{{ s.auteur }}, le {{ s.dateCreation|date('d/m/Y à H:i') }}</dd>
+                <dt class="col-sm-3">Position</dt><dd class="col-sm-9">{{ s.latitude }}, {{ s.longitude }}</dd>
+                <dt class="col-sm-3">Score</dt>
+                <dd class="col-sm-9">
+                    <span class="fw-bold">{{ s.nbVotes }}</span>
+                    {# seul un citoyen vote, et pas pour son propre signalement (revérifié par ControllerVote) #}
+                    {% if utilisateur and utilisateur.role == 'citoyen' and utilisateur.id != s.utilisateurId %}
+                        <form method="post" action="index.php?controleur=vote&amp;methode=voter&amp;id={{ s.id }}"
+                              class="d-inline-flex gap-1 ms-2" aria-describedby="vote-aide">
+                            <input type="hidden" name="csrf" value="{{ csrf }}">
+                            {% for valeur, libelle in constant('Vote::VALEURS') %}
+                                {% set choisi = monVote == valeur %}
+                                {% set couleur = valeur > 0 ? 'success' : 'danger' %}
+                                <button type="submit" name="valeur" value="{{ valeur }}" aria-pressed="{{ choisi ? 'true' : 'false' }}"
+                                        class="btn btn-sm btn-{{ choisi ? '' : 'outline-' }}{{ couleur }}">
+                                    {{ valeur > 0 ? '+1' : '−1' }} {{ libelle }}
+                                </button>
+                            {% endfor %}
+                        </form>
+                        <div id="vote-aide" class="form-text">
+                            {{ monVote ? 'Vous avez voté « ' ~ constant('Vote::VALEURS')[monVote] ~ ' ». Recliquez dessus pour retirer votre vote, ou changez d\'avis.' : 'Votez pour faire remonter ce signalement dans les priorités.' }}
+                        </div>
+                    {% endif %}
+                </dd>
+                {% if s.dateResolution %}<dt class="col-sm-3">Résolu le</dt><dd class="col-sm-9">{{ s.dateResolution|date('d/m/Y') }}</dd>{% endif %}
+            </dl>
+        </div>
+        <div class="card-body border-top">
+            <h2 class="h5">Photos</h2>
+            {% if photos is empty %}<p class="text-body-secondary">Aucune photo.</p>{% endif %}
+            <div class="row g-3 mb-3">
+                {% for p in photos %}
+                    {% set url = 'index.php?controleur=photo&methode=voir&id=' ~ p.id %}
+                    <div class="col-6 col-md-4 col-lg-3">
+                        <a href="{{ url }}" target="_blank" rel="noopener">
+                            <img src="{{ url }}" class="img-fluid rounded photo-signalement" loading="lazy"
+                                 alt="Photo {{ loop.index }} du signalement « {{ s.titre }} »">
+                        </a>
+                        {% if modifiable %}
+                            <form method="post" action="index.php?controleur=photo&amp;methode=supprimer&amp;id={{ p.id }}" class="mt-1"
+                                  onsubmit="return confirm('Supprimer cette photo ?');">
+                                <input type="hidden" name="csrf" value="{{ csrf }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Supprimer la photo</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+            {% if modifiable and photos|length < constant('Photo::MAX_PAR_SIGNALEMENT') %}
+                <form method="post" action="index.php?controleur=photo&amp;methode=ajouter&amp;id={{ s.id }}" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <label for="photo" class="form-label">Ajouter une photo</label>
+                    <div class="input-group">
+                        <input type="file" class="form-control{{ erreurPhoto is defined ? ' is-invalid' }}" id="photo" name="photo"
+                               accept="{{ constant('Photo::TYPES')|keys|join(',') }}" required aria-describedby="photo-aide"
+                               data-taille-max="{{ constant('Photo::TAILLE_MAX') }}"
+                               title="Une image JPEG, PNG ou WebP de {{ constant('Photo::TAILLE_MAX') // 1048576 }} Mo au maximum">
+                        <button type="submit" class="btn btn-outline-primary">Envoyer</button>
+                        {% if erreurPhoto is defined %}<div class="invalid-feedback">{{ erreurPhoto }}</div>{% endif %}
+                    </div>
+                    <div id="photo-aide" class="form-text">
+                        JPEG, PNG ou WebP, {{ constant('Photo::TAILLE_MAX') // 1048576 }} Mo au maximum,
+                        {{ constant('Photo::MAX_PAR_SIGNALEMENT') }} photos par signalement.
+                    </div>
+                </form>
+            {% elseif modifiable %}
+                <p class="form-text">{{ constant('Photo::MAX_PAR_SIGNALEMENT') }} photos au maximum par signalement : supprimez-en une pour en ajouter une autre.</p>
+            {% endif %}
+        </div>
+        {% if modifiable %}
+            <div class="card-footer d-flex gap-2">
+                <a href="index.php?controleur=signalement&amp;methode=modifier&amp;id={{ s.id }}" class="btn btn-primary">Modifier</a>
+                <form method="post" action="index.php?controleur=signalement&amp;methode=supprimer&amp;id={{ s.id }}"
+                      onsubmit="return confirm('Supprimer définitivement ce signalement ?');">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <button type="submit" class="btn btn-outline-danger">Supprimer</button>
+                </form>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}

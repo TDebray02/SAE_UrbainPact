@@ -1,0 +1,40 @@
+{% extends 'base_template.html.twig' %}
+
+{% import 'macros.html.twig' as f %}
+{% block styles %}{{ f.leaflet_css() }}{% endblock %}
+{% block scripts %}{{ f.leaflet_js() }}{% endblock %}
+
+{% block titre %}Signalements · {{ nomApp }}{% endblock %}
+
+{% block contenu %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h1 class="h3 mb-0">Signalements</h1>
+        {% if utilisateur and utilisateur.role == 'citoyen' %}
+            <a href="index.php?controleur=signalement&amp;methode=creer" class="btn btn-primary">Nouveau signalement</a>
+        {% endif %}
+    </div>
+    {# Les points de la carte sont les signalements de la liste, donc les mêmes droits ; Twig échappe le JSON dans l'attribut #}
+    <div class="carte-signalements mb-4 rounded border" role="region" aria-label="Carte des signalements"
+         data-points="{{ signalements|map(s => {id: s.id, titre: s.titre, categorie: s.categorie.libelle, lat: s.latitude, lon: s.longitude})|json_encode }}"></div>
+    {% set statuts = constant('Signalement::STATUTS') %}
+    <div class="table-responsive">
+        <table class="table table-striped align-middle datatable" data-order='[[3, "desc"], [4, "desc"]]'>
+            <thead><tr><th>Titre</th><th>Catégorie</th><th>Statut</th><th>Score</th><th>Date</th></tr></thead>
+            <tbody>
+            {% for s in signalements %}
+                <tr>
+                    <td>
+                        <a href="index.php?controleur=signalement&amp;methode=afficher&amp;id={{ s.id }}">{{ s.titre }}</a>
+                        {% if not s.approuve %}<span class="badge text-bg-warning ms-1">En attente</span>{% endif %}
+                    </td>
+                    <td>{{ s.categorie.libelle }}</td>
+                    <td>{{ statuts[s.statut] }}</td>
+                    <td>{{ s.nbVotes }}</td>
+                    {# data-order : tri par la date brute, pas par le texte affiché #}
+                    <td data-order="{{ s.dateCreation }}">{{ s.dateCreation|date('d/m/Y') }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endblock %}

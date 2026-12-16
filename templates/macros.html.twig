@@ -1,0 +1,19 @@
+{# Champ obligatoire avec ses attributs HTML5 (contraintes, placeholder, title), son message d'erreur serveur et son texte d'aide #}
+{% macro champ(nom, libelle, type, valeur, erreurs, attributs, aide) %}
+    <div class="mb-3">
+        <label for="{{ nom }}" class="form-label">{{ libelle }}</label>
+        <input type="{{ type }}" class="form-control{{ erreurs[nom] is defined ? ' is-invalid' }}" id="{{ nom }}" name="{{ nom }}"
+               value="{{ valeur }}" required aria-describedby="{{ nom }}-aide"{% for attribut, v in attributs %} {{ attribut }}="{{ v }}"{% endfor %}>
+        {% if erreurs[nom] is defined %}<div class="invalid-feedback">{{ erreurs[nom] }}</div>{% endif %}
+        <div id="{{ nom }}-aide" class="form-text">{{ aide }}</div>
+    </div>
+{% endmacro %}
+
+{# Leaflet (cartes), à appeler dans les blocs styles et scripts des pages qui ont une carte #}
+{% macro leaflet_css() %}
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+{% endmacro %}
+{% macro leaflet_js() %}
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+    <script src="js/carte.js"></script>
+{% endmacro %}
