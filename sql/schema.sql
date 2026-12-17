@@ -7,6 +7,7 @@ CREATE TABLE equipe (
   nom VARCHAR(100) NOT NULL UNIQUE,
   service VARCHAR(100) NOT NULL
 );
+-- catégories prises en charge par équipe
 CREATE TABLE competence (
   equipe_id INT UNSIGNED NOT NULL,
   categorie_id INT UNSIGNED NOT NULL,
@@ -26,7 +27,8 @@ CREATE TABLE utilisateur (
   role ENUM('citoyen','agent','direction')
     NOT NULL DEFAULT 'citoyen'
 );
-
+-- spécialisation : seuls les agents
+-- de terrain appartiennent à une équipe
 CREATE TABLE agent (
   utilisateur_id INT UNSIGNED PRIMARY KEY,
   equipe_id INT UNSIGNED NOT NULL,
@@ -44,6 +46,7 @@ CREATE TABLE signalement (
   longitude DECIMAL(9,6) NOT NULL,
   statut ENUM('non_traite','en_cours','resolu')
     NOT NULL DEFAULT 'non_traite',
+  -- signé : les votes contre retirent 1
   nb_votes INT NOT NULL DEFAULT 0,
   approuve BOOLEAN NOT NULL DEFAULT FALSE,
   date_creation DATETIME NOT NULL
@@ -58,12 +61,14 @@ CREATE TABLE signalement (
 );
 CREATE TABLE vote (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  -- +1 approuver, -1 désapprouver
   valeur TINYINT NOT NULL DEFAULT 1,
   date_vote DATETIME NOT NULL
     DEFAULT CURRENT_TIMESTAMP,
   utilisateur_id INT UNSIGNED NOT NULL,
   signalement_id INT UNSIGNED NOT NULL,
   CHECK (valeur IN (1, -1)),
+  -- un seul vote par citoyen et par signalement
   UNIQUE (utilisateur_id, signalement_id),
   FOREIGN KEY (utilisateur_id)
     REFERENCES utilisateur(id),
@@ -80,6 +85,7 @@ CREATE TABLE photo (
   FOREIGN KEY (signalement_id)
     REFERENCES signalement(id) ON DELETE CASCADE
 );
+-- nb_votes suit chaque ajout et retrait
 CREATE TRIGGER trg_vote_ai
 AFTER INSERT ON vote FOR EACH ROW
   UPDATE signalement
@@ -90,6 +96,7 @@ AFTER DELETE ON vote FOR EACH ROW
   UPDATE signalement
   SET nb_votes = nb_votes - OLD.valeur
   WHERE id = OLD.signalement_id;
+-- changement d'avis : +1 vers -1 retire 2, et inversement
 CREATE TRIGGER trg_vote_au
 AFTER UPDATE ON vote FOR EACH ROW
   UPDATE signalement
@@ -104,12 +111,31 @@ CREATE TABLE mission (
   date_cloture DATETIME NULL,
   signalement_id INT UNSIGNED NOT NULL,
   equipe_id INT UNSIGNED NOT NULL,
+  -- la direction qui attribue la mission
   utilisateur_id INT UNSIGNED NOT NULL,
   FOREIGN KEY (signalement_id)
     REFERENCES signalement(id)
     ON DELETE CASCADE,
   FOREIGN KEY (equipe_id)
     REFERENCES equipe(id),
+  FOREIGN KEY (utilisateur_id)
+    REFERENCES utilisateur(id)
+);
+-- historique des changements de statut d'un signalement et de sa mission,
+-- écrit dans la même transaction que le changement (MissionDao)
+CREATE TABLE historique (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  objet ENUM('signalement','mission') NOT NULL,
+  -- statut de signalement ou de mission selon objet
+  statut VARCHAR(20) NOT NULL,
+  date_changement DATETIME NOT NULL
+    DEFAULT CURRENT_TIMESTAMP,
+  signalement_id INT UNSIGNED NOT NULL,
+  -- qui a fait le changement (direction ou agent)
+  utilisateur_id INT UNSIGNED NOT NULL,
+  FOREIGN KEY (signalement_id)
+    REFERENCES signalement(id)
+    ON DELETE CASCADE,
   FOREIGN KEY (utilisateur_id)
     REFERENCES utilisateur(id)
 );
